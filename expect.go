@@ -1,6 +1,7 @@
 package frisby
 
 import (
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"strconv"
@@ -133,7 +134,7 @@ func (F *Frisby) ExpectJson(path string, value interface{}) *Frisby {
 // ex:  'path.to.subobject.field'
 func (F *Frisby) ExpectJsonType(path string, val_type reflect.Kind) *Frisby {
 	Global.NumAsserts++
-	json, err := F.Resp.Json()
+	result, err := F.Resp.Json()
 	if err != nil {
 		F.AddError(err.Error())
 		return F
@@ -141,10 +142,18 @@ func (F *Frisby) ExpectJsonType(path string, val_type reflect.Kind) *Frisby {
 
 	if path != "" {
 		path_items := strings.Split(path, Global.PathSeparator)
-		json = json.GetPath(path_items...)
+		result = result.GetPath(path_items...)
 	}
 
-	json_json := json.Interface()
+	json_json := result.Interface()
+
+	// go-simplejson preserves JSON numbers as json.Number. Only accept
+	// integer literals that fit the platform's int type.
+	if number, ok := json_json.(json.Number); ok && val_type == reflect.Int {
+		if _, err := strconv.Atoi(number.String()); err == nil {
+			return F
+		}
+	}
 
 	json_val := reflect.ValueOf(json_json)
 	if val_type != json_val.Kind() {
